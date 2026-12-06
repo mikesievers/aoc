@@ -1,1 +1,4 @@
 target/
+# Do not store AOC input data
+input/
+

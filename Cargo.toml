@@ -10,8 +10,9 @@ itertools = "0.15.0"
 rstest = "0.29.1"
 
 [features]
-default = [ "day02" ]
-all = [ "day01", "day02"]
+default = [ "day03" ]
+all = [ "day01", "day02", "day03"]
 day01 = []
 day02 = []
+day03 = []
 

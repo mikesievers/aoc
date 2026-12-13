@@ -2,14 +2,26 @@
 
 use std::{collections::HashSet, fs::read_to_string};
 
+use itertools::Itertools;
+
 pub fn day04(path: &str) {
     println!("Day 04");
     let data = read_to_string(path).expect("Could not open input file");
     println!(" part1: {}", part1(&data));
+    println!(" part2: {}", part2(&data));
 }
 
 fn part1(data: &str) -> u64 {
     data.trim().lines().map(base_len_for_line).sum()
+}
+
+fn part2(data: &str) -> u64 {
+    let one_line: String = data
+        .chars()
+        .filter(|c| ['r', 'o', 'y', 'g', 'b', 'v', '?'].contains(c))
+        .collect();
+
+    base_len_for_line(&one_line)
 }
 
 fn base_len_for_line(data: &str) -> u64 {
@@ -56,5 +68,24 @@ mod tests {
     #[case("???", 1)]
     fn test_base_len_for_line(#[case] input: &str, #[case] expected: u64) {
         assert_eq!(base_len_for_line(input), expected);
+    }
+
+    #[test]
+    fn test_part2() {
+        let input = "rro??
+?g
+?g???
+??r?????
+??g?
+??
+yy?v?o
+???v
+b?g??
+?y??v?or
+????r?o
+??
+?????
+?r??v?r";
+        assert_eq!(part2(input), 16);
     }
 }

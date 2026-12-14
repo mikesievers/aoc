@@ -8,6 +8,8 @@ mod day02;
 mod day03;
 #[cfg(feature = "day04")]
 mod day04;
+#[cfg(feature = "day05")]
+mod day05;
 
 fn main() {
     println!("AOC 2026");
@@ -23,4 +25,7 @@ fn main() {
 
     #[cfg(feature = "day04")]
     day04::day04("input/day04_input.txt");
+
+    #[cfg(feature = "day05")]
+    day05::day05("input/day05_input.txt");
 }

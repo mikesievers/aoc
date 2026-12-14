@@ -17,5 +17,5 @@ day01 = []
 day02 = ["dep:itertools"]
 day03 = []
 day04 = []
-day05 = ["dep:nom"]
+day05 = ["dep:nom", "dep:itertools"]
 

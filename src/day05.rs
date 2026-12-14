@@ -1,12 +1,17 @@
 #![cfg(feature = "day05")]
 
+use itertools::Itertools;
+use itertools::repeat_n;
+
 use nom::{
     IResult, Parser,
+    branch::alt,
     bytes::complete::tag,
-    character::complete::{anychar, digit1},
+    character::complete::{anychar, digit1, space1},
+    multi::separated_list1,
 };
 
-use std::fs::read_to_string;
+use std::{collections::HashSet, fs::read_to_string};
 
 #[derive(Debug, PartialEq)]
 enum Cmd {
@@ -62,6 +67,12 @@ impl Microwave {
             .parse::<i64>()
             .expect("Could not parse state as i64")
     }
+
+    fn state_as_u64(&self) -> u64 {
+        self.state
+            .parse::<u64>()
+            .expect("Could not parse state as u64")
+    }
 }
 
 pub fn day05(path: &str) {
@@ -72,7 +83,36 @@ pub fn day05(path: &str) {
 }
 
 fn part1(input: &str) -> u64 {
-    42
+    let (_, cmds) = parse(input).expect("Could not parse commands");
+
+    let mut values: HashSet<u64> = HashSet::new();
+
+    for k in 1..=3 {
+        for cmds_perm in repeat_n(cmds.iter(), k).multi_cartesian_product() {
+            let mut microwave = Microwave::new("0".to_owned());
+            for cmd in cmds_perm {
+                microwave.apply(cmd);
+            }
+            values.insert(microwave.state_as_u64());
+        }
+    }
+
+    values.iter().sum()
+}
+
+fn parse(input: &str) -> IResult<&str, Vec<Cmd>> {
+    separated_list1(
+        space1,
+        alt((
+            parse_digit,
+            parse_mul,
+            parse_div,
+            parse_repl,
+            parse_oct,
+            parse_bksp,
+        )),
+    )
+    .parse(input)
 }
 
 fn parse_digit(input: &str) -> IResult<&str, Cmd> {
@@ -157,16 +197,23 @@ mod tests {
         );
     }
 
-    #[rstest]
-    #[case("[9]", ("", Cmd::Digit('9')))]
-    fn test_parse(#[case] input: &str, #[case] expected: (&str, Cmd)) {
-        // let input = "[9] [*9] [/2] [1->9] [oct] [bksp]";
-        assert_eq!(parse_digit(input).unwrap(), expected);
+    #[test]
+    fn test_parse() {
+        let input = "[9] [*9] [/2] [1->9] [oct] [bksp]";
+        let expected = vec![
+            Cmd::Digit('9'),
+            Cmd::Mul(9),
+            Cmd::Div(2),
+            Cmd::Repl { from: '1', to: '9' },
+            Cmd::Oct,
+            Cmd::Bksp,
+        ];
+        assert_eq!(parse(input).unwrap().1, expected);
     }
 
-    // #[test]
-    // fn test_part1() {
-    //     let input = "[9] [*9] [/2] [1->9] [oct] [bksp]";
-    //     assert_eq!(part1(input), 4268);
-    // }
+    #[test]
+    fn test_part1() {
+        let input = "[9] [*9] [/2] [1->9] [oct] [bksp]";
+        assert_eq!(part1(input), 4268);
+    }
 }

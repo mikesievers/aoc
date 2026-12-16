@@ -58,8 +58,47 @@ impl Microwave {
         }
     }
 
-    pub fn current_state(&self) -> &str {
-        &self.state
+    pub fn apply_part2(&mut self, cmd: &Cmd) {
+        match *cmd {
+            Cmd::Digit(d) => match self.state.as_str() {
+                "0" => {
+                    self.state = d.to_string();
+                }
+                _ => {
+                    if self.state.len() < 4 {
+                        self.state.push(d);
+                    }
+                }
+            },
+            Cmd::Mul(n) => {
+                let new_val = (self.state_as_i64() * n).to_string();
+                if new_val.len() <= 4 {
+                    self.state = new_val;
+                }
+            }
+            Cmd::Div(n) => {
+                let new_val = (self.state_as_i64() / n).to_string();
+                if new_val.len() <= 4 {
+                    self.state = new_val;
+                }
+            }
+            Cmd::Repl { from, to } => {
+                self.state = self.state.replace(from, &to.to_string());
+            }
+            Cmd::Oct => {
+                let new_val = format!("{:o}", self.state_as_i64());
+                if new_val.len() <= 4 {
+                    self.state = new_val;
+                }
+            }
+            Cmd::Bksp => {
+                if self.state.len() == 1 {
+                    self.state = "0".to_string();
+                } else {
+                    self.state.pop();
+                }
+            }
+        }
     }
 
     fn state_as_i64(&self) -> i64 {
@@ -79,7 +118,7 @@ pub fn day05(path: &str) {
     println!("Day 05");
     let input = read_to_string(path).expect("Coult not read input file.");
     println!(" part1: {}", part1(&input));
-    // println!(" part2: {}", part2(&input));
+    println!(" part2: {}", part2(&input));
 }
 
 fn part1(input: &str) -> u64 {
@@ -92,6 +131,24 @@ fn part1(input: &str) -> u64 {
             let mut microwave = Microwave::new("0".to_owned());
             for cmd in cmds_perm {
                 microwave.apply(cmd);
+            }
+            values.insert(microwave.state_as_u64());
+        }
+    }
+
+    values.iter().sum()
+}
+
+fn part2(input: &str) -> u64 {
+    let (_, cmds) = parse(input).expect("Could not parse commands");
+
+    let mut values: HashSet<u64> = HashSet::new();
+
+    for k in 1..=9 {
+        for cmds_perm in repeat_n(cmds.iter(), k).multi_cartesian_product() {
+            let mut microwave = Microwave::new("0".to_owned());
+            for cmd in cmds_perm {
+                microwave.apply_part2(cmd);
             }
             values.insert(microwave.state_as_u64());
         }

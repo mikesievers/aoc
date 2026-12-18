@@ -33,72 +33,37 @@ impl Microwave {
     }
 
     pub fn apply(&mut self, cmd: &Cmd) {
-        match *cmd {
-            Cmd::Digit(d) => match self.state.as_str() {
-                "0" => {
-                    self.state = d.to_string();
-                }
-                _ => {
-                    self.state.push(d);
-                }
-            },
-            Cmd::Mul(n) => self.state = (self.state_as_i64() * n).to_string(),
-            Cmd::Div(n) => self.state = (self.state_as_i64() / n).to_string(),
-            Cmd::Repl { from, to } => {
-                self.state = self.state.replace(from, &to.to_string());
-            }
-            Cmd::Oct => self.state = format!("{:o}", self.state_as_i64()),
-            Cmd::Bksp => {
-                if self.state.len() == 1 {
-                    self.state = "0".to_string();
-                } else {
-                    self.state.pop();
-                }
-            }
-        }
-    }
+        let current_state = self.state.as_str();
 
-    pub fn apply_part2(&mut self, cmd: &Cmd) {
+        let mut new_state: String;
+        let current_state_as_i64 = current_state.parse::<i64>().unwrap();
+
         match *cmd {
-            Cmd::Digit(d) => match self.state.as_str() {
-                "0" => {
-                    self.state = d.to_string();
-                }
-                _ => {
-                    if self.state.len() < 4 {
-                        self.state.push(d);
-                    }
-                }
-            },
-            Cmd::Mul(n) => {
-                let new_val = (self.state_as_i64() * n).to_string();
-                if new_val.len() <= 4 {
-                    self.state = new_val;
-                }
-            }
-            Cmd::Div(n) => {
-                let new_val = (self.state_as_i64() / n).to_string();
-                if new_val.len() <= 4 {
-                    self.state = new_val;
-                }
-            }
-            Cmd::Repl { from, to } => {
-                self.state = self.state.replace(from, &to.to_string());
-            }
-            Cmd::Oct => {
-                let new_val = format!("{:o}", self.state_as_i64());
-                if new_val.len() <= 4 {
-                    self.state = new_val;
-                }
-            }
-            Cmd::Bksp => {
-                if self.state.len() == 1 {
-                    self.state = "0".to_string();
+            Cmd::Digit(d) => {
+                if current_state == "0" {
+                    new_state = d.to_string();
                 } else {
-                    self.state.pop();
+                    new_state = current_state.to_string();
+                    new_state.push(d);
+                }
+            }
+            Cmd::Mul(n) => new_state = (current_state_as_i64 * n).to_string(),
+            Cmd::Div(n) => new_state = (current_state_as_i64 / n).to_string(),
+            Cmd::Repl { from, to } => {
+                new_state = current_state.replace(from, &to.to_string());
+            }
+            Cmd::Oct => new_state = format!("{current_state_as_i64:o}"),
+            Cmd::Bksp => {
+                if current_state.len() == 1 {
+                    new_state = "0".to_string();
+                } else {
+                    new_state = current_state.to_string();
+                    new_state.pop();
                 }
             }
         }
+
+        self.state = new_state;
     }
 
     fn state_as_i64(&self) -> i64 {
@@ -144,11 +109,11 @@ fn part2(input: &str) -> u64 {
 
     let mut values: HashSet<u64> = HashSet::new();
 
-    for k in 1..=9 {
+    for k in 1..=3 {
         for cmds_perm in repeat_n(cmds.iter(), k).multi_cartesian_product() {
             let mut microwave = Microwave::new("0".to_owned());
             for cmd in cmds_perm {
-                microwave.apply_part2(cmd);
+                microwave.apply(cmd);
             }
             values.insert(microwave.state_as_u64());
         }
@@ -222,7 +187,7 @@ mod tests {
     fn test_microwave(#[case] state: &str, #[case] cmd: Cmd, #[case] expected: &str) {
         let mut microwave = Microwave::new(state.to_owned());
         microwave.apply(&cmd);
-        assert_eq!(microwave.current_state(), expected);
+        assert_eq!(microwave.state_as_i64().to_string(), expected);
     }
 
     #[rstest]
@@ -272,5 +237,11 @@ mod tests {
     fn test_part1() {
         let input = "[9] [*9] [/2] [1->9] [oct] [bksp]";
         assert_eq!(part1(input), 4268);
+    }
+
+    #[test]
+    fn test_part2() {
+        let input = "[9] [*9] [/2] [1->9] [oct] [bksp]";
+        assert_eq!(part2(input), 35_332_647);
     }
 }

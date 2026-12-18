@@ -35,33 +35,7 @@ impl Microwave {
     pub fn apply(&mut self, cmd: &Cmd) {
         let current_state = self.state.as_str();
 
-        let mut new_state: String;
-        let current_state_as_i64 = current_state.parse::<i64>().unwrap();
-
-        match *cmd {
-            Cmd::Digit(d) => {
-                if current_state == "0" {
-                    new_state = d.to_string();
-                } else {
-                    new_state = current_state.to_string();
-                    new_state.push(d);
-                }
-            }
-            Cmd::Mul(n) => new_state = (current_state_as_i64 * n).to_string(),
-            Cmd::Div(n) => new_state = (current_state_as_i64 / n).to_string(),
-            Cmd::Repl { from, to } => {
-                new_state = current_state.replace(from, &to.to_string());
-            }
-            Cmd::Oct => new_state = format!("{current_state_as_i64:o}"),
-            Cmd::Bksp => {
-                if current_state.len() == 1 {
-                    new_state = "0".to_string();
-                } else {
-                    new_state = current_state.to_string();
-                    new_state.pop();
-                }
-            }
-        }
+        let new_state = calc_new_state(cmd, current_state);
 
         self.state = new_state;
     }
@@ -77,6 +51,37 @@ impl Microwave {
             .parse::<u64>()
             .expect("Could not parse state as u64")
     }
+}
+
+fn calc_new_state(cmd: &Cmd, current_state: &str) -> String {
+    let mut new_state: String;
+    let current_state_as_i64 = current_state.parse::<i64>().unwrap();
+
+    match *cmd {
+        Cmd::Digit(d) => {
+            if current_state == "0" {
+                new_state = d.to_string();
+            } else {
+                new_state = current_state.to_string();
+                new_state.push(d);
+            }
+        }
+        Cmd::Mul(n) => new_state = (current_state_as_i64 * n).to_string(),
+        Cmd::Div(n) => new_state = (current_state_as_i64 / n).to_string(),
+        Cmd::Repl { from, to } => {
+            new_state = current_state.replace(from, &to.to_string());
+        }
+        Cmd::Oct => new_state = format!("{current_state_as_i64:o}"),
+        Cmd::Bksp => {
+            if current_state.len() == 1 {
+                new_state = "0".to_string();
+            } else {
+                new_state = current_state.to_string();
+                new_state.pop();
+            }
+        }
+    }
+    new_state
 }
 
 pub fn day05(path: &str) {
@@ -107,19 +112,23 @@ fn part1(input: &str) -> u64 {
 fn part2(input: &str) -> u64 {
     let (_, cmds) = parse(input).expect("Could not parse commands");
 
-    let mut values: HashSet<u64> = HashSet::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    let start_state = "0".to_string();
+    let mut state_q: Vec<String> = vec![start_state.clone()];
+    seen.insert(start_state);
 
-    for k in 1..=3 {
-        for cmds_perm in repeat_n(cmds.iter(), k).multi_cartesian_product() {
-            let mut microwave = Microwave::new("0".to_owned());
-            for cmd in cmds_perm {
-                microwave.apply(cmd);
+    while let Some(state) = state_q.pop() {
+        for cmd in &cmds {
+            {
+                let possibly_new_state = calc_new_state(cmd, &state);
+                if possibly_new_state.len() <= 4 && seen.insert(possibly_new_state.clone()) {
+                    state_q.push(possibly_new_state);
+                }
             }
-            values.insert(microwave.state_as_u64());
         }
     }
 
-    values.iter().sum()
+    seen.iter().map(|s| s.parse::<u64>().unwrap()).sum()
 }
 
 fn parse(input: &str) -> IResult<&str, Vec<Cmd>> {

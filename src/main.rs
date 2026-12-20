@@ -10,6 +10,12 @@ mod day03;
 mod day04;
 #[cfg(feature = "day05")]
 mod day05;
+#[cfg(feature = "day06")]
+mod day06;
+
+// Prevent unused import warnings
+#[cfg(test)]
+use rstest as _;
 
 fn main() {
     println!("AOC 2026");
@@ -28,4 +34,7 @@ fn main() {
 
     #[cfg(feature = "day05")]
     day05::day05("input/day05_input.txt");
+
+    #[cfg(feature = "day06")]
+    day06::day06("input/day06_input.txt");
 }

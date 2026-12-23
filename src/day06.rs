@@ -71,17 +71,15 @@ impl LightGraph {
             .0
     }
 
-    pub fn position_of(
-        &self,
-        node_id: NodeType,
-        first_three: Vec<(NodeType, NodeType)>,
-    ) -> (i32, i32) {
+    pub fn position_of(&self, node_id: NodeType, first_three: &Vec<(i32, i32)>) -> (i32, i32) {
         // Make sure we really get three starting nodes
         assert_eq!(first_three.len(), 3);
         // Remember the positions of the knownn nodes
         let positions = self.determine_positions();
 
-        *positions
+        let transformed_positions = transform_positions(&positions, &first_three);
+
+        *transformed_positions
             .get(&NodeIndex::new((node_id - 1) as usize))
             .unwrap()
     }
@@ -168,6 +166,25 @@ impl LightGraph {
     }
 }
 
+fn transform_positions(positions: &PositionMap, first_three: &[(i32, i32)]) -> PositionMap {
+    // determine translation, rotation and possible flipping
+
+    //translation moves node 1 to the right place
+    let translation = (
+        first_three[0].0 - positions.get(&NodeIndex::new(0)).unwrap().0,
+        first_three[0].1 - positions.get(&NodeIndex::new(0)).unwrap().1,
+    );
+
+    todo!("Determine the full translation, rotation, flip as necessary")
+
+    let new_positions = positions
+        .iter()
+        .map(|(&n, &coord)| (n, (coord.0 + translation.0, coord.1 + translation.1)))
+        .collect();
+
+    new_positions
+}
+
 pub fn day06(path: &str) {
     let data = read_to_string(path).expect("Could not read input file");
     println!("Day 06");
@@ -183,7 +200,7 @@ fn part1(input: &str) -> u64 {
 
 fn part2(input: &str) -> (i32, i32) {
     let lg = LightGraph::from_str(input);
-    lg.position_of(2026, vec![(47, 30), (29, 59), (56, 35)])
+    lg.position_of(2026, &vec![(47, 30), (29, 59), (56, 35)])
 }
 
 #[cfg(test)]
@@ -235,7 +252,7 @@ mod tests {
     #[test]
     fn test_position_of() {
         let lg = LightGraph::from_str(SAMPLE_INPUT);
-        let position_of_7 = lg.position_of(7, vec![(11, 20), (10, 22), (12, 20)]);
+        let position_of_7 = lg.position_of(7, &vec![(11, 20), (10, 22), (12, 20)]);
 
         assert_eq!(position_of_7, (12, 22));
     }

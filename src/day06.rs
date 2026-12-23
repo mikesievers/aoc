@@ -11,6 +11,7 @@ use petgraph::{
 };
 
 type NodeType = u32;
+type PositionMap = HashMap<NodeIndex, (i32, i32)>;
 
 #[derive(Debug)]
 struct LightGraph {
@@ -74,107 +75,97 @@ impl LightGraph {
         &self,
         node_id: NodeType,
         first_three: Vec<(NodeType, NodeType)>,
-    ) -> (u32, u32) {
+    ) -> (i32, i32) {
         // Make sure we really get three starting nodes
         assert_eq!(first_three.len(), 3);
         // Remember the positions of the knownn nodes
-        let mut found: HashMap<NodeIndex, (u32, u32)> = HashMap::new();
-        found.insert(NodeIndex::new(0), first_three[0]);
-        found.insert(NodeIndex::new(1), first_three[1]);
-        found.insert(NodeIndex::new(2), first_three[2]);
+        let positions = self.determine_positions();
 
-        // A workqueue for the nodes to process
-        // The first 3 nodes are known and placed, keep processing until all neighbors are found
-        // let mut workq: VecDeque<NodeType> = VecDeque::new();
-        let mut workq: VecDeque<NodeIndex> = VecDeque::from(vec![
-            NodeIndex::new(0),
-            NodeIndex::new(1),
-            NodeIndex::new(2),
-        ]);
+        *positions
+            .get(&NodeIndex::new((node_id - 1) as usize))
+            .unwrap()
+    }
 
-        println!("Finding node {node_id:?}");
-        while let Some(v) = workq.pop_front() {
-            println!("Inspecting {v:?}");
-            let v_pos = *found.get(&v).expect("Known node must have a position");
-            let neighbors = self.g.neighbors(v);
-            for n in self.g.neighbors(v) {
-                println!(" Neighbor: {n:?}");
-            }
-            for n in neighbors {
-                println!(" Process neighbor {n:?}");
-                let mut candidates = find_candidates(&found, v_pos);
-                // println!("candidates: {candidates:?}");
+    fn determine_positions(&self) -> PositionMap {
+        let mut positions = HashMap::new();
 
-                // for all candidates, check whether the neighbor has a manhatten distance to the
-                // known locations that is smaller or equal to the graph distance
-                // Do that for all candidate locations
-                let matching_candidates = candidates
-                    .iter()
-                    .filter_map(|&c| {
-                        let mut candidate = None;
-                        let mut nr_found = 0;
-                        for known_node in found.keys() {
-                            // find distance from candidate for a known nodes
-                            let (cost, _) =
-                                astar(&self.g, *known_node, |finish| finish == n, |_| 1, |_| 0)
-                                    .unwrap();
-                            // If the manhatten distance is <= the path distance, count as a candidate -
-                            // if more than one candidate is found, don't count any
-                            let known_pos = found.get(known_node).unwrap();
-                            println!(
-                                " node {n:?}, cand {c:?}, manhattan {:?} cost {cost:?}",
-                                manhattan(c, *known_pos),
-                            );
-                            if manhattan(c, *known_pos) <= cost {
-                                nr_found += 1;
-                                if nr_found == 1 {
-                                    candidate = Some(c);
-                                } else {
-                                    candidate = None;
-                                }
-                            }
-                        }
-                        println!("Nr found {nr_found} at {candidate:?}");
-                        candidate
+        // find an arbitrary corner to start with
+        let first_corner_node = self
+            .g
+            .node_indices()
+            .filter(|&n| self.g.neighbors(n).count() == 2)
+            .nth(2) // arbitrary
+            .expect("Must have at least one corner node in the graph");
+
+        // Fix the corner node at (0,0)
+        positions.insert(first_corner_node, (0, 0));
+        // Fix the neighbors of the first node at (1,0) and (0,1) respectively
+        // That will fix the graph on the plane
+        let first_neighbors: Vec<NodeIndex> = self.g.neighbors(first_corner_node).collect();
+        positions.insert(first_neighbors[0], (1, 0));
+
+        // Determine the side length of the grid
+        let nr_side_nodes: i32 = self
+            .g
+            .node_indices()
+            .filter(|&n| self.g.neighbors(n).count() < 4)
+            .count()
+            .try_into()
+            .unwrap();
+        // If the side length is n, then there are
+        // 2*n + (n-2)*2 edge nodes = 2n + 2n - 4 = 4n - 4
+        let grid_len: i32 = (nr_side_nodes + 4) / 4;
+
+        // first row: the neighbor to the right is the one that has less neighbors on its own
+        // Do not count already assigned nodes
+        let mut previous_node = first_neighbors[0];
+        for x in 2..grid_len {
+            let current_node = self
+                .g
+                .neighbors(previous_node)
+                .filter(|n| !positions.keys().any(|k| *k == *n))
+                .min_by_key(|&n| self.g.neighbors(n).count())
+                .unwrap();
+            positions.insert(current_node, (x, 0));
+            previous_node = current_node;
+        }
+
+        let mut down_node = first_neighbors[1];
+
+        // Rest of the rows, start from the down node and move right from it
+        // all but the last row
+        for y in 1..grid_len {
+            positions.insert(down_node, (0, y));
+            previous_node = down_node;
+            // determine next down node if any
+            // In the last row the calculation will be wrong but it won't be used
+            down_node = self
+                .g
+                .neighbors(previous_node)
+                .filter(|n| !positions.keys().any(|k| *k == *n))
+                .min_by_key(|&n| self.g.neighbors(n).count())
+                .expect("Some node must exist");
+
+            for x in 1..grid_len {
+                if let Some(current_node) = self
+                    .g
+                    .neighbors(previous_node)
+                    .filter(|n| !positions.keys().any(|k| *k == *n))
+                    .max_by_key(|&n| {
+                        self.g
+                            .neighbors(n)
+                            .filter(|nn| positions.keys().any(|&k| k == *nn))
+                            .count()
                     })
-                    .collect::<Vec<_>>();
-                // if only exactly one location results,
-                // assign it to that neighbor
-                println!("Matching candidates: {matching_candidates:?}");
-                if matching_candidates.len() == 1 {
-                    let new_known_pos = matching_candidates[0];
-                    // Then consider the neighbor done
-                    found.insert(n, new_known_pos);
-                    println!("Found {n:?} at {new_known_pos:?}");
+                {
+                    positions.insert(current_node, (x, y));
+                    previous_node = current_node;
                 }
             }
-            // If not all neighbors are found in the identified positions, push v back to the queue
-            if !self.g.neighbors(v).all(|n| found.keys().any(|&v| n == v)) {
-                // workq.push_back(v);
-            }
-            println!(" End of round: {found:?}");
-            // panic!();
         }
 
-        (42, 42)
+        positions
     }
-}
-
-fn manhattan(a: (u32, u32), b: (u32, u32)) -> i32 {
-    (a.0 as i32 - b.0 as i32).abs() + (a.1 as i32 - b.1 as i32).abs()
-}
-
-fn find_candidates(found: &HashMap<NodeIndex, (u32, u32)>, (x, y): (u32, u32)) -> Vec<(u32, u32)> {
-    // Find all neighboring locations that do not correspond to found positions
-    let mut candidates = Vec::new();
-    for (dx, dy) in [(-1_i32, 0_i32), (0, -1), (1, 0), (0, 1)] {
-        let new_cand = ((x as i32 + dx) as u32, (y as i32 + dy) as u32);
-        if !found.values().any(|&e| e == new_cand) {
-            candidates.push(new_cand);
-        }
-    }
-
-    candidates
 }
 
 pub fn day06(path: &str) {
@@ -190,7 +181,7 @@ fn part1(input: &str) -> u64 {
     lg.center().into()
 }
 
-fn part2(input: &str) -> (u32, u32) {
+fn part2(input: &str) -> (i32, i32) {
     let lg = LightGraph::from_str(input);
     lg.position_of(2026, vec![(47, 30), (29, 59), (56, 35)])
 }
@@ -247,5 +238,14 @@ mod tests {
         let position_of_7 = lg.position_of(7, vec![(11, 20), (10, 22), (12, 20)]);
 
         assert_eq!(position_of_7, (12, 22));
+    }
+
+    #[test]
+    fn test_determine_positions() {
+        let lg = LightGraph::from_str(SAMPLE_INPUT);
+
+        let positions = lg.determine_positions();
+
+        assert_eq!(*positions.get(&NodeIndex::new(6)).unwrap(), (2, 2));
     }
 }

@@ -169,20 +169,46 @@ impl LightGraph {
 fn transform_positions(positions: &PositionMap, first_three: &[(i32, i32)]) -> PositionMap {
     // determine translation, rotation and possible flipping
 
-    //translation moves node 1 to the right place
-    let translation = (
-        first_three[0].0 - positions.get(&NodeIndex::new(0)).unwrap().0,
-        first_three[0].1 - positions.get(&NodeIndex::new(0)).unwrap().1,
-    );
-
-    todo!("Determine the full translation, rotation, flip as necessary")
-
-    let new_positions = positions
-        .iter()
-        .map(|(&n, &coord)| (n, (coord.0 + translation.0, coord.1 + translation.1)))
+    let source: Vec<(i32, i32)> = (0..3)
+        .map(|i| {
+            *positions
+                .get(&NodeIndex::new(i))
+                .expect("The first three nodes must have known positions")
+        })
         .collect();
 
-    new_positions
+    let transforms: [fn((i32, i32)) -> (i32, i32); 8] = [
+        |(x, y)| (x, y),
+        |(x, y)| (-x, y),
+        |(x, y)| (x, -y),
+        |(x, y)| (-x, -y),
+        |(x, y)| (y, x),
+        |(x, y)| (-y, x),
+        |(x, y)| (y, -x),
+        |(x, y)| (-y, -x),
+    ];
+
+    for transform in transforms {
+        let transformed_first = transform(source[0]);
+        let translation = (
+            first_three[0].0 - transformed_first.0,
+            first_three[0].1 - transformed_first.1,
+        );
+
+        let apply = |(x, y): (i32, i32)| {
+            let (x, y) = transform((x, y));
+            (x + translation.0, y + translation.1)
+        };
+
+        if apply(source[1]) == first_three[1] && apply(source[2]) == first_three[2] {
+            return positions
+                .iter()
+                .map(|(&node, &position)| (node, apply(position)))
+                .collect();
+        }
+    }
+
+    panic!("The first three points do not determine a valid grid transformation");
 }
 
 pub fn day06(path: &str) {

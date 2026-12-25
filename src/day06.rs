@@ -1,6 +1,9 @@
 #![cfg(feature = "day06")]
 
-use std::{collections::HashMap, fs::read_to_string};
+use std::{
+    collections::{BTreeSet, HashMap, HashSet},
+    fs::read_to_string,
+};
 
 use petgraph::{
     algo::dijkstra,
@@ -13,6 +16,7 @@ type PositionMap = HashMap<NodeIndex, (i32, i32)>;
 #[derive(Debug)]
 struct LightGraph {
     g: UnGraph<NodeType, ()>,
+    node_by_id: HashMap<NodeType, NodeIndex>,
 }
 
 impl LightGraph {
@@ -23,29 +27,42 @@ impl LightGraph {
             .flat_map(|l| {
                 let mut parts = l.split('-');
                 let node1 = parts.next().expect("Row must contain a start node");
-                // iterate over the right side of "node1-node2,node3,n.."
                 parts
                     .next()
                     .expect("Row must contain a right side")
                     .split(',')
                     .map(|node2| {
                         (
-                            // Nodes in the challenge are 1-based, but petgraph expects 0-based.
-                            // Subtract 1 on each node.
-                            node1.parse::<NodeType>().unwrap() - 1,
-                            node2.parse::<NodeType>().unwrap() - 1,
+                            node1.parse::<NodeType>().unwrap(),
+                            node2.parse::<NodeType>().unwrap(),
                         )
                     })
                     .collect::<Vec<(NodeType, NodeType)>>()
             })
             .collect();
 
-        let mut g = UnGraph::<NodeType, ()>::from_edges(edges);
-        // Set ids as node weights, compensate for 0-based index
-        for (i, w) in g.node_weights_mut().enumerate() {
-            *w = i as NodeType + 1;
+        let ids: BTreeSet<NodeType> = edges
+            .iter()
+            .flat_map(|&(node1, node2)| [node1, node2])
+            .collect();
+        let mut g = UnGraph::<NodeType, ()>::default();
+        let mut node_by_id = HashMap::new();
+        for id in ids {
+            let index = g.add_node(id);
+            node_by_id.insert(id, index);
         }
-        LightGraph { g }
+        for (node1, node2) in edges {
+            g.add_edge(node_by_id[&node1], node_by_id[&node2], ());
+        }
+
+        LightGraph { g, node_by_id }
+    }
+
+    fn node_index(&self, node_id: NodeType) -> NodeIndex {
+        self.node_by_id
+            .get(&node_id)
+            .copied()
+            .expect("Unknown node ID")
     }
 
     pub fn eccentricities(&self) -> Vec<(NodeType, usize)> {
@@ -69,110 +86,108 @@ impl LightGraph {
     }
 
     pub fn position_of(&self, node_id: NodeType, first_three: &[(i32, i32)]) -> (i32, i32) {
-        // Make sure we really get three starting nodes
         assert_eq!(first_three.len(), 3);
-        // Remember the positions of the knownn nodes
+        let node = self.node_index(node_id);
+        let anchor_nodes = [1, 2, 3].map(|id| self.node_index(id));
         let positions = self.determine_positions();
-
-        let transformed_positions = transform_positions(&positions, first_three);
+        let transformed_positions = transform_positions(&positions, &anchor_nodes, first_three);
 
         *transformed_positions
-            .get(&NodeIndex::new((node_id - 1) as usize))
-            .unwrap()
+            .get(&node)
+            .expect("Node must have a known position")
     }
 
     fn determine_positions(&self) -> PositionMap {
-        let mut positions = HashMap::new();
-
-        // find an arbitrary corner to start with
-        let first_corner_node = self
+        let corners: Vec<NodeIndex> = self
             .g
             .node_indices()
-            .filter(|&n| self.g.neighbors(n).count() == 2)
-            .nth(2) // arbitrary
-            .expect("Must have at least one corner node in the graph");
+            .filter(|&node| self.g.neighbors(node).count() == 2)
+            .collect();
+        assert_eq!(corners.len(), 4, "Graph must be a dense rectangle");
 
-        // Fix the corner node at (0,0)
-        positions.insert(first_corner_node, (0, 0));
-        // Fix the neighbors of the first node at (1,0) and (0,1) respectively
-        // That will fix the graph on the plane
-        let first_neighbors: Vec<NodeIndex> = self.g.neighbors(first_corner_node).collect();
-        positions.insert(first_neighbors[0], (1, 0));
+        let first_corner = corners[2];
+        let first_distances = dijkstra(&self.g, first_corner, None, |_| 1_usize);
+        let opposite = corners
+            .iter()
+            .copied()
+            .filter(|&node| node != first_corner)
+            .max_by_key(|&node| first_distances[&node])
+            .expect("Opposite corner must exist");
+        let adjacent: Vec<NodeIndex> = corners
+            .iter()
+            .copied()
+            .filter(|&node| node != first_corner && node != opposite)
+            .collect();
+        assert_eq!(adjacent.len(), 2, "Graph must be a dense rectangle");
 
-        // Determine the side length of the grid
-        let nr_side_nodes: i32 = self
+        let x_corner = adjacent[0];
+        let y_corner = adjacent[1];
+        let x_distances = dijkstra(&self.g, x_corner, None, |_| 1_usize);
+        let y_distances = dijkstra(&self.g, y_corner, None, |_| 1_usize);
+        let width = first_distances[&x_corner];
+        let height = first_distances[&y_corner];
+        assert_eq!(
+            self.g.node_count(),
+            (width + 1) * (height + 1),
+            "Graph must be a dense rectangle"
+        );
+
+        let width_i64 = i64::try_from(width).unwrap();
+        let height_i64 = i64::try_from(height).unwrap();
+        let positions: PositionMap = self
             .g
             .node_indices()
-            .filter(|&n| self.g.neighbors(n).count() < 4)
-            .count()
-            .try_into()
-            .unwrap();
-        // If the side length is n, then there are
-        // 2*n + (n-2)*2 edge nodes = 2n + 2n - 4 = 4n - 4
-        let grid_len: i32 = (nr_side_nodes + 4) / 4;
+            .map(|node| {
+                let first = i64::try_from(first_distances[&node]).unwrap();
+                let x_distance = i64::try_from(x_distances[&node]).unwrap();
+                let y_distance = i64::try_from(y_distances[&node]).unwrap();
+                let x_numerator = first - x_distance + width_i64;
+                let y_numerator = first - y_distance + height_i64;
+                assert_eq!(x_numerator % 2, 0, "Invalid rectangle coordinates");
+                assert_eq!(y_numerator % 2, 0, "Invalid rectangle coordinates");
+                let x = i32::try_from(x_numerator / 2).unwrap();
+                let y = i32::try_from(y_numerator / 2).unwrap();
+                assert!(
+                    x >= 0
+                        && i64::from(x) <= width_i64
+                        && y >= 0
+                        && i64::from(y) <= height_i64,
+                    "Invalid rectangle coordinates"
+                );
+                (node, (x, y))
+            })
+            .collect();
 
-        // first row: the neighbor to the right is the one that has less neighbors on its own
-        // Do not count already assigned nodes
-        let mut previous_node = first_neighbors[0];
-        for x in 2..grid_len {
-            let current_node = self
-                .g
-                .neighbors(previous_node)
-                .filter(|n| !positions.keys().any(|k| *k == *n))
-                .min_by_key(|&n| self.g.neighbors(n).count())
-                .unwrap();
-            positions.insert(current_node, (x, 0));
-            previous_node = current_node;
-        }
-
-        let mut down_node = first_neighbors[1];
-
-        // Rest of the rows, start from the down node and move right from it
-        // all but the last row
-        'outer: for y in 1..grid_len {
-            positions.insert(down_node, (0, y));
-            previous_node = down_node;
-            // determine next down node if any
-            // In the last row the calculation will be wrong but it won't be used
-            let Some(next_down) = self
-                .g
-                .neighbors(previous_node)
-                .filter(|n| !positions.keys().any(|k| *k == *n))
-                .min_by_key(|&n| self.g.neighbors(n).count())
-            else {
-                break 'outer;
-            };
-            down_node = next_down;
-
-            for x in 1..grid_len {
-                if let Some(current_node) = self
-                    .g
-                    .neighbors(previous_node)
-                    .filter(|n| !positions.keys().any(|k| *k == *n))
-                    .max_by_key(|&n| {
-                        self.g
-                            .neighbors(n)
-                            .filter(|nn| positions.keys().any(|&k| k == *nn))
-                            .count()
-                    })
-                {
-                    positions.insert(current_node, (x, y));
-                    previous_node = current_node;
-                }
-            }
+        assert_eq!(
+            positions.values().collect::<HashSet<_>>().len(),
+            self.g.node_count(),
+            "Graph must be a dense rectangle"
+        );
+        for edge in self.g.edge_indices() {
+            let (node1, node2) = self.g.edge_endpoints(edge).unwrap();
+            let (x1, y1) = positions[&node1];
+            let (x2, y2) = positions[&node2];
+            assert_eq!(
+                (x1 - x2).abs() + (y1 - y2).abs(),
+                1,
+                "Graph must be a dense rectangle"
+            );
         }
 
         positions
     }
 }
 
-fn transform_positions(positions: &PositionMap, first_three: &[(i32, i32)]) -> PositionMap {
-    // determine translation, rotation and possible flipping
-
-    let source: Vec<(i32, i32)> = (0..3)
-        .map(|i| {
+fn transform_positions(
+    positions: &PositionMap,
+    anchor_nodes: &[NodeIndex; 3],
+    first_three: &[(i32, i32)],
+) -> PositionMap {
+    let source: Vec<(i32, i32)> = anchor_nodes
+        .iter()
+        .map(|node| {
             *positions
-                .get(&NodeIndex::new(i))
+                .get(node)
                 .expect("The first three nodes must have known positions")
         })
         .collect();
@@ -241,12 +256,47 @@ mod tests {
 3-1
 8-3";
 
+    const NON_CONTIGUOUS_SAMPLE_INPUT: &str = "40-50
+30-60,50
+1-10,30
+20-40,30,2
+60-2,10
+3-1
+50-3";
+
+    const RECTANGULAR_INPUT: &str = "1-4,2
+4-5,3
+5-6
+2-3
+3-6";
+
+    fn rectangle_input(rows: usize, columns: usize) -> String {
+        let mut lines = Vec::new();
+        for y in 0..rows {
+            for x in 0..columns {
+                let id = y * columns + x + 1;
+                let mut neighbors = Vec::new();
+                if x + 1 < columns {
+                    neighbors.push((id + 1).to_string());
+                }
+                if y + 1 < rows {
+                    neighbors.push((id + columns).to_string());
+                }
+                if !neighbors.is_empty() {
+                    lines.push(format!("{id}-{}", neighbors.join(",")));
+                }
+            }
+        }
+        lines.join("\n")
+    }
+
     #[test]
     fn test_light_graph() {
         let lg = LightGraph::from_str(SAMPLE_INPUT);
 
-        // This corresponds to the edge 3-1
-        assert!(lg.g.contains_edge(2.into(), 0.into()));
+        assert!(lg
+            .g
+            .contains_edge(lg.node_index(3), lg.node_index(1)));
     }
 
     #[test]
@@ -289,6 +339,60 @@ mod tests {
 
         let positions = lg.determine_positions();
 
-        assert_eq!(*positions.get(&NodeIndex::new(6)).unwrap(), (2, 2));
+        assert_eq!(*positions.get(&lg.node_index(7)).unwrap(), (2, 2));
+    }
+
+    #[test]
+    fn test_non_contiguous_ids() {
+        let lg = LightGraph::from_str(NON_CONTIGUOUS_SAMPLE_INPUT);
+
+        assert_eq!(lg.g[lg.node_index(40)], 40);
+        assert_eq!(lg.center(), 30);
+        assert!(lg
+            .g
+            .contains_edge(lg.node_index(3), lg.node_index(1)));
+        assert_eq!(
+            lg.position_of(40, &[(0, 1), (2, 0), (0, 2)]),
+            (2, 2)
+        );
+    }
+
+    #[test]
+    fn test_rectangular_position_of() {
+        let lg = LightGraph::from_str(RECTANGULAR_INPUT);
+
+        assert_eq!(
+            lg.position_of(6, &[(10, 18), (11, 18), (11, 19)]),
+            (11, 20)
+        );
+    }
+
+    #[test]
+    fn test_dense_rectangles() {
+        for (rows, columns) in [(2, 2), (2, 5), (3, 5), (5, 3), (4, 6)] {
+            let lg = LightGraph::from_str(&rectangle_input(rows, columns));
+            let positions = lg.determine_positions();
+            let rows_i32 = i32::try_from(rows).unwrap();
+            let columns_i32 = i32::try_from(columns).unwrap();
+
+            assert_eq!(positions.len(), rows * columns);
+            assert_eq!(
+                positions.values().collect::<HashSet<_>>().len(),
+                rows * columns
+            );
+            let max_x = positions.values().map(|position| position.0).max().unwrap();
+            let max_y = positions.values().map(|position| position.1).max().unwrap();
+            assert!(
+                (max_x + 1 == columns_i32 && max_y + 1 == rows_i32)
+                    || (max_x + 1 == rows_i32 && max_y + 1 == columns_i32)
+            );
+
+            for edge in lg.g.edge_indices() {
+                let (node1, node2) = lg.g.edge_endpoints(edge).unwrap();
+                let (x1, y1) = positions[&node1];
+                let (x2, y2) = positions[&node2];
+                assert_eq!((x1 - x2).abs() + (y1 - y2).abs(), 1);
+            }
+        }
     }
 }

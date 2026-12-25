@@ -148,10 +148,7 @@ impl LightGraph {
                 let x = i32::try_from(x_numerator / 2).unwrap();
                 let y = i32::try_from(y_numerator / 2).unwrap();
                 assert!(
-                    x >= 0
-                        && i64::from(x) <= width_i64
-                        && y >= 0
-                        && i64::from(y) <= height_i64,
+                    x >= 0 && i64::from(x) <= width_i64 && y >= 0 && i64::from(y) <= height_i64,
                     "Invalid rectangle coordinates"
                 );
                 (node, (x, y))
@@ -230,7 +227,7 @@ pub fn day06(path: &str) {
     let data = read_to_string(path).expect("Could not read input file");
     println!("Day 06");
 
-    // println!(" part1: {}", part1(data.as_str()));
+    println!(" part1: {}", part1(data.as_str()));
     println!(" part2: {:?}", part2(data.as_str()));
 }
 
@@ -294,9 +291,7 @@ mod tests {
     fn test_light_graph() {
         let lg = LightGraph::from_str(SAMPLE_INPUT);
 
-        assert!(lg
-            .g
-            .contains_edge(lg.node_index(3), lg.node_index(1)));
+        assert!(lg.g.contains_edge(lg.node_index(3), lg.node_index(1)));
     }
 
     #[test]
@@ -348,23 +343,15 @@ mod tests {
 
         assert_eq!(lg.g[lg.node_index(40)], 40);
         assert_eq!(lg.center(), 30);
-        assert!(lg
-            .g
-            .contains_edge(lg.node_index(3), lg.node_index(1)));
-        assert_eq!(
-            lg.position_of(40, &[(0, 1), (2, 0), (0, 2)]),
-            (2, 2)
-        );
+        assert!(lg.g.contains_edge(lg.node_index(3), lg.node_index(1)));
+        assert_eq!(lg.position_of(40, &[(0, 1), (2, 0), (0, 2)]), (2, 2));
     }
 
     #[test]
     fn test_rectangular_position_of() {
         let lg = LightGraph::from_str(RECTANGULAR_INPUT);
 
-        assert_eq!(
-            lg.position_of(6, &[(10, 18), (11, 18), (11, 19)]),
-            (11, 20)
-        );
+        assert_eq!(lg.position_of(6, &[(10, 18), (11, 18), (11, 19)]), (11, 20));
     }
 
     #[test]

@@ -1,12 +1,9 @@
 #![cfg(feature = "day06")]
 
-use std::{
-    collections::{HashMap, VecDeque},
-    fs::read_to_string,
-};
+use std::{collections::HashMap, fs::read_to_string};
 
 use petgraph::{
-    algo::{astar, dijkstra},
+    algo::dijkstra,
     graph::{NodeIndex, UnGraph},
 };
 
@@ -71,13 +68,13 @@ impl LightGraph {
             .0
     }
 
-    pub fn position_of(&self, node_id: NodeType, first_three: &Vec<(i32, i32)>) -> (i32, i32) {
+    pub fn position_of(&self, node_id: NodeType, first_three: &[(i32, i32)]) -> (i32, i32) {
         // Make sure we really get three starting nodes
         assert_eq!(first_three.len(), 3);
         // Remember the positions of the knownn nodes
         let positions = self.determine_positions();
 
-        let transformed_positions = transform_positions(&positions, &first_three);
+        let transformed_positions = transform_positions(&positions, first_three);
 
         *transformed_positions
             .get(&NodeIndex::new((node_id - 1) as usize))
@@ -132,17 +129,20 @@ impl LightGraph {
 
         // Rest of the rows, start from the down node and move right from it
         // all but the last row
-        for y in 1..grid_len {
+        'outer: for y in 1..grid_len {
             positions.insert(down_node, (0, y));
             previous_node = down_node;
             // determine next down node if any
             // In the last row the calculation will be wrong but it won't be used
-            down_node = self
+            let Some(next_down) = self
                 .g
                 .neighbors(previous_node)
                 .filter(|n| !positions.keys().any(|k| *k == *n))
                 .min_by_key(|&n| self.g.neighbors(n).count())
-                .expect("Some node must exist");
+            else {
+                break 'outer;
+            };
+            down_node = next_down;
 
             for x in 1..grid_len {
                 if let Some(current_node) = self
@@ -215,7 +215,7 @@ pub fn day06(path: &str) {
     let data = read_to_string(path).expect("Could not read input file");
     println!("Day 06");
 
-    println!(" part1: {}", part1(data.as_str()));
+    // println!(" part1: {}", part1(data.as_str()));
     println!(" part2: {:?}", part2(data.as_str()));
 }
 
@@ -226,7 +226,7 @@ fn part1(input: &str) -> u64 {
 
 fn part2(input: &str) -> (i32, i32) {
     let lg = LightGraph::from_str(input);
-    lg.position_of(2026, &vec![(47, 30), (29, 59), (56, 35)])
+    lg.position_of(2026, &[(47, 30), (29, 59), (56, 35)])
 }
 
 #[cfg(test)]
@@ -278,7 +278,7 @@ mod tests {
     #[test]
     fn test_position_of() {
         let lg = LightGraph::from_str(SAMPLE_INPUT);
-        let position_of_7 = lg.position_of(7, &vec![(11, 20), (10, 22), (12, 20)]);
+        let position_of_7 = lg.position_of(7, &[(11, 20), (10, 22), (12, 20)]);
 
         assert_eq!(position_of_7, (12, 22));
     }
